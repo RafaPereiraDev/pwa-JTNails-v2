@@ -77,6 +77,28 @@ function renderAppointmentDetail(appt) {
   const isOwn = true;
 
   const canAct = isOwn && !['cancelled','no_show','completed'].includes(appt.status);
+  const extraMin = parseInt(appt.extra_minutes, 10) || 0;
+
+  // Tempo extra: a cliente pediu algo a mais antes/durante o atendimento
+  const extraTimeBlock = canAct ? `
+    <div style="border-top:1px solid #e5e7eb;padding-top:14px;margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <span style="font-size:12px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px">
+          <i class="fa fa-clock"></i> Tempo extra
+        </span>
+        ${extraMin > 0 ? `<span style="font-size:12px;font-weight:600;color:#f59e0b">já tem +${extraMin} min</span>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${[5, 10, 15, 30].map(m => `
+          <button type="button" class="btn btn-outline btn-sm" style="flex:1;min-width:56px" onclick="addExtraTime(${appt.id}, ${m})">+${m} min</button>
+        `).join('')}
+        <button type="button" class="btn btn-outline btn-sm" style="flex:1;min-width:56px" onclick="openExtraTimeCustom(${appt.id})">Outro</button>
+      </div>
+      ${extraMin > 0 ? `
+      <button type="button" class="btn btn-secondary btn-sm" style="width:100%;margin-top:8px" onclick="addExtraTime(${appt.id}, ${-extraMin})">
+        <i class="fa fa-undo"></i> Remover o tempo extra (${extraMin} min)
+      </button>` : ''}
+    </div>` : '';
 
   // Quick action buttons based on current status
   let actionButtons = '';
@@ -123,7 +145,7 @@ function renderAppointmentDetail(appt) {
       <div style="font-size:18px;font-weight:700;margin-bottom:4px">${esc(appt.client_name)}</div>
       <div style="opacity:0.9;font-size:14px">${esc(appt.service_name)} · ${formatCurrency(appt.price)}</div>
       <div style="opacity:0.85;font-size:13px;margin-top:6px">
-        <i class="fa fa-calendar"></i> ${formatDate(appt.date)} às ${formatTime(appt.start_time)}–${formatTime(appt.end_time)}
+        <i class="fa fa-calendar"></i> ${formatDate(appt.date)} às ${formatTime(appt.start_time)}–${formatTime(appt.end_time)}${extraMin > 0 ? ` <span style="font-weight:600">(+${extraMin} min extra)</span>` : ''}
         &nbsp;·&nbsp;
         <i class="fa fa-user"></i> ${esc(appt.professional_name)}
       </div>
@@ -162,6 +184,8 @@ function renderAppointmentDetail(appt) {
       <i class="fa fa-lock"></i> Agendamento de outra profissional (somente leitura)
     </div>` : ''}
 
+    ${extraTimeBlock}
+
     <!-- Ações rápidas -->
     ${actionButtons ? `
     <div style="border-top:1px solid #e5e7eb;padding-top:14px;margin-bottom:8px">
@@ -194,6 +218,48 @@ async function quickStatus(id, status) {
   } catch (e) {
     toast(e.message, 'error');
   }
+}
+
+// ===== TEMPO EXTRA NO ATENDIMENTO =====
+// minutes > 0 adiciona, minutes < 0 remove. Se o servidor avisar que vai
+// sobrepor o próximo horário / bloqueio / expediente, pergunta antes.
+async function addExtraTime(id, minutes, force = false) {
+  try {
+    const r = await api.addExtraTime(id, minutes, force);
+    toast(r.message || 'Tempo atualizado', 'success');
+    refreshCurrentPage();
+    openEditAppointment(id);
+  } catch (e) {
+    if (e.status === 409 && e.data && e.data.needs_confirmation) {
+      const avisos = (e.data.warnings || [e.message]).map(w => esc(w)).join('<br>');
+      const ok = await confirmDialog(
+        `<b>Atenção:</b><br>${avisos}<br><br>Adicionar +${minutes} min mesmo assim?`
+      );
+      if (ok) return addExtraTime(id, minutes, true);
+      return openEditAppointment(id);
+    }
+    toast(e.message, 'error');
+  }
+}
+
+function openExtraTimeCustom(id) {
+  openModal('Tempo extra', `
+    <label for="extra-min-input" class="form-label">Quantos minutos a mais?</label>
+    <input type="number" id="extra-min-input" class="form-control" min="1" max="240" step="5" value="20" inputmode="numeric">
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button type="button" class="btn btn-secondary" onclick="openEditAppointment(${id})">Voltar</button>
+      <button type="button" class="btn btn-primary" onclick="submitExtraTimeCustom(${id})">Adicionar</button>
+    </div>
+  `, 'modal-sm');
+}
+
+function submitExtraTimeCustom(id) {
+  const minutes = parseInt(document.getElementById('extra-min-input')?.value, 10);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+    toast('Informe entre 1 e 240 minutos', 'error');
+    return;
+  }
+  addExtraTime(id, minutes);
 }
 
 async function quickCancel(id, seriesId) {

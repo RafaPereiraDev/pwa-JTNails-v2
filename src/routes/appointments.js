@@ -132,6 +132,7 @@ const APPT_SELECT = `
     a.end_time::text    AS end_time,
     a.price, a.status, a.payment_method, a.notes, a.created_at,
     a.series_id, a.group_id, a.is_encaixe, a.services_summary,
+    COALESCE(a.extra_minutes, 0) AS extra_minutes,
     c.name  AS client_name,  c.phone AS client_phone,
     COALESCE(NULLIF(a.services_summary, ''), s.name, 'Serviço Removido') AS service_name,
     COALESCE(
@@ -782,6 +783,23 @@ router.put('/:id', authenticateToken, async (req, res) => {
     let newSummary = appt.services_summary;
     let newSvcId = appt.service_id;
 
+    // Nenhum serviço enviado (ex.: só mudou o status por "Confirmar"/"Iniciar"):
+    // se o agendamento tem VÁRIOS serviços, mantém todos e usa a soma das durações.
+    // Antes ele caía no ramo do serviço único, encurtava o horário para o 1º
+    // serviço e apagava os demais de appointment_services.
+    let keepCurrentServices = false;
+    if (!(sIds && sIds.length > 0)) {
+      const cur = await getOne(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(duration, 60)), 0) AS total
+         FROM appointment_services WHERE appointment_id = $1`,
+        [appt.id]
+      );
+      if (parseInt(cur.n, 10) > 1) {
+        keepCurrentServices = true;
+        newDuration = parseInt(cur.total, 10) || 60;
+      }
+    }
+
     if (sIds && sIds.length > 0) {
       svcs = await getAll('SELECT * FROM services WHERE id = ANY($1::int[])', [sIds]);
       if (svcs.length > 0) {
@@ -789,6 +807,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
         newSummary = svcs.map(s => s.name).join(' + ');
         newSvcId = svcs[0].id;
       }
+    } else if (keepCurrentServices) {
+      // durações já somadas acima; appointment_services fica intacto
     } else if (newSvcId) {
       const svc = await getOne('SELECT * FROM services WHERE id = $1', [newSvcId]);
       newDuration = svc ? svc.duration : 60;
@@ -825,7 +845,9 @@ router.put('/:id', authenticateToken, async (req, res) => {
         return res.status(400).json({ error: 'Não é possível remarcar para uma data ou horário que já passou' });
     }
 
-    const newEnd   = calcEndTime(String(newStart).slice(0,5), newDuration);
+    // Minutos extras adicionados no atendimento continuam valendo após qualquer edição
+    const extraMin = parseInt(appt.extra_minutes, 10) || 0;
+    const newEnd   = calcEndTime(String(newStart).slice(0,5), (parseInt(newDuration, 10) || 60) + extraMin);
     const newPrice = price !== undefined && price !== null && price !== '' ? parseFloat(price) : parseFloat(appt.price);
 
     const allowOverlap = req.body.allow_overlap === true || req.body.allow_overlap === 'true';
@@ -888,7 +910,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
         // Localiza agendamentos futuros da mesma série
         // Preserva datas anteriores à data do agendamento atual
         const futureRes = await client.query(`
-          SELECT id, date::text AS date, start_time::text AS start_time
+          SELECT id, date::text AS date, start_time::text AS start_time,
+                 COALESCE(extra_minutes, 0) AS extra_minutes
           FROM appointments
           WHERE series_id = $1
             AND id != $2
@@ -902,7 +925,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
         for (const fut of futureAppts) {
           const futStart = String(fut.start_time).slice(0, 5);
-          const futEnd = calcEndTime(futStart, newDuration);
+          const futEnd = calcEndTime(futStart, (parseInt(newDuration, 10) || 60) + (parseInt(fut.extra_minutes, 10) || 0));
 
           await client.query(`
             UPDATE appointments SET
@@ -987,6 +1010,101 @@ router.put('/:id', authenticateToken, async (req, res) => {
     });
   } catch (e) {
     console.error('[appointments PUT /:id]', e.message);
+    res.status(500).json({ error: 'Erro interno' });
+  }
+});
+
+// POST /api/appointments/:id/extra-time  { minutes, force }
+// Adiciona (minutes > 0) ou remove (minutes < 0) tempo extra de um atendimento
+// ainda não finalizado — ex.: a cliente pediu algo a mais na hora.
+// Só o término (end_time) muda; o preço continua o mesmo.
+// Se o novo término encostar no próximo horário, num bloqueio ou passar do
+// expediente, responde 409 com os avisos; o painel pergunta e reenvia com force=true.
+router.post('/:id/extra-time', authenticateToken, async (req, res) => {
+  try {
+    const minutes = parseInt(req.body.minutes, 10);
+    const force   = req.body.force === true || req.body.force === 'true';
+    if (!Number.isInteger(minutes) || minutes === 0 || Math.abs(minutes) > 240)
+      return res.status(400).json({ error: 'Informe uma quantidade de minutos válida (até 4 horas).' });
+
+    const appt = await getOne(`
+      SELECT id, professional_id, status,
+             date::text AS date, start_time::text AS start_time, end_time::text AS end_time,
+             COALESCE(extra_minutes, 0) AS extra_minutes
+      FROM appointments WHERE id = $1
+    `, [req.params.id]);
+    if (!appt) return res.status(404).json({ error: 'Agendamento não encontrado' });
+
+    if (['cancelled', 'no_show', 'completed'].includes(appt.status))
+      return res.status(400).json({ error: 'Só é possível ajustar o tempo de atendimentos que ainda não foram finalizados.' });
+
+    const toMin  = (t) => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); return h * 60 + m; };
+    const toHHMM = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+    const currentExtra = parseInt(appt.extra_minutes, 10) || 0;
+    const newExtra     = currentExtra + minutes;
+    if (newExtra < 0)
+      return res.status(400).json({ error: `Este atendimento só tem ${currentExtra} min de tempo extra para remover.` });
+
+    const startMin  = toMin(appt.start_time);
+    const oldEnd    = String(appt.end_time).slice(0, 5);
+    const newEndMin = toMin(oldEnd) + minutes;
+    if (newEndMin <= startMin)
+      return res.status(400).json({ error: 'O término não pode ficar antes do início do atendimento.' });
+    if (newEndMin > 23 * 60 + 59)
+      return res.status(400).json({ error: 'O atendimento não pode passar da meia-noite.' });
+    const newEnd = toHHMM(newEndMin);
+
+    // Avisos só fazem sentido quando o atendimento cresce
+    if (minutes > 0 && !force) {
+      const warnings = [];
+
+      const nextAppt = await getOne(`
+        SELECT a.start_time::text AS start_time, c.name AS client_name
+        FROM appointments a JOIN clients c ON c.id = a.client_id
+        WHERE a.professional_id = $1 AND a.date = $2 AND a.id <> $3
+          AND a.status NOT IN ('cancelled','no_show')
+          AND a.start_time >= $4 AND a.start_time < $5
+        ORDER BY a.start_time LIMIT 1
+      `, [appt.professional_id, appt.date, appt.id, oldEnd, newEnd]);
+      if (nextAppt)
+        warnings.push(`O próximo atendimento (${nextAppt.client_name}, às ${String(nextAppt.start_time).slice(0, 5)}) vai ficar sobreposto.`);
+
+      const block = await getOne(`
+        SELECT start_time::text AS start_time, reason FROM blocked_times
+        WHERE professional_id = $1 AND date = $2
+          AND start_time < $3 AND end_time > $4
+        ORDER BY start_time LIMIT 1
+      `, [appt.professional_id, appt.date, newEnd, oldEnd]);
+      if (block)
+        warnings.push(`Vai invadir um horário bloqueado (${String(block.start_time).slice(0, 5)}${block.reason ? ' – ' + block.reason : ''}).`);
+
+      const prof = await getOne(
+        `SELECT name, work_end_time::text AS work_end_time FROM professionals WHERE id = $1`,
+        [appt.professional_id]
+      );
+      const workEnd = String(prof?.work_end_time || '19:30').slice(0, 5);
+      if (newEndMin > toMin(workEnd))
+        warnings.push(`Vai passar do fim do expediente${prof?.name ? ' de ' + prof.name : ''} (${workEnd}).`);
+
+      if (warnings.length > 0)
+        return res.status(409).json({ error: warnings.join(' '), needs_confirmation: true, warnings, new_end_time: newEnd });
+    }
+
+    await query(
+      'UPDATE appointments SET end_time = $1, extra_minutes = $2 WHERE id = $3',
+      [newEnd, newExtra, appt.id]
+    );
+
+    res.json({
+      message: minutes > 0
+        ? `+${minutes} min adicionados. Novo término: ${newEnd}.`
+        : `${Math.abs(minutes)} min removidos. Novo término: ${newEnd}.`,
+      end_time: newEnd,
+      extra_minutes: newExtra,
+    });
+  } catch (e) {
+    console.error('[appointments extra-time]', e.message);
     res.status(500).json({ error: 'Erro interno' });
   }
 });

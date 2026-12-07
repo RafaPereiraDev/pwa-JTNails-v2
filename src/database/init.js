@@ -186,6 +186,12 @@ async function initDatabase() {
     -- Bloqueios de horário com suporte a dia inteiro e intervalo de datas
     ALTER TABLE blocked_times ADD COLUMN IF NOT EXISTS all_day  BOOLEAN DEFAULT FALSE;
     ALTER TABLE blocked_times ADD COLUMN IF NOT EXISTS end_date DATE;
+
+    -- Tempo extra adicionado manualmente ao atendimento (cliente pediu algo a mais).
+    -- Fica separado da duração dos serviços para não se perder quando o
+    -- agendamento é salvo de novo (o end_time é recalculado a partir dos serviços).
+    ALTER TABLE appointments ADD COLUMN IF NOT EXISTS extra_minutes INTEGER DEFAULT 0;
+    UPDATE appointments SET extra_minutes = 0 WHERE extra_minutes IS NULL;
   `);
 
   // Mensagem de aniversário padrão (só insere se ainda não existir)

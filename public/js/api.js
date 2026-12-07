@@ -86,6 +86,7 @@ const api = {
   getAppointment: (id) => api.get(`/appointments/${id}`),
   createAppointment: (data) => api.post('/appointments', data),
   updateAppointment: (id, data) => api.put(`/appointments/${id}`, data),
+  addExtraTime: (id, minutes, force = false) => api.post(`/appointments/${id}/extra-time`, { minutes, force }),
   deleteAppointment: (id, tipo) => api.delete(`/appointments/${id}${tipo ? `?tipo_cancelamento=${encodeURIComponent(tipo)}` : ''}`),
 
   getPendingConfirmation: (params = {}) => {
