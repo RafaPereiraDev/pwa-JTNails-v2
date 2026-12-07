@@ -122,7 +122,7 @@ function renderAppointmentDetail(appt) {
       <button class="appt-action-btn" style="background:#6b7280" onclick="quickStatus(${appt.id},'no_show')">
         <i class="fa fa-user-times"></i> Não apareceu
       </button>
-      <button class="appt-action-btn" style="background:#ef4444" onclick="quickCancel(${appt.id}, ${appt.series_id ? `'${appt.series_id}'` : 'null'})">
+      <button class="appt-action-btn" style="background:#ef4444" onclick="quickCancel(${appt.id}, ${appt.series_id ? jsArg(appt.series_id) : 'null'})">
         <i class="fa fa-ban"></i> Cancelar
       </button>`;
   }
@@ -174,7 +174,7 @@ function renderAppointmentDetail(appt) {
 
     ${isOwn && appt.client_phone ? `
     <div style="margin-bottom:16px">
-      <button class="appt-action-btn" style="background:#25d366" onclick="sendReminderWpp('${esc(appt.client_phone)}','${esc(appt.client_name).replace(/'/g,'&#39;')}','${appt.date}','${formatTime(appt.start_time)}','${esc(appt.service_name).replace(/'/g,'&#39;')}')">
+      <button class="appt-action-btn" style="background:#25d366" onclick="sendReminderWpp(${jsArg(appt.client_phone)},${jsArg(appt.client_name)},'${appt.date}','${formatTime(appt.start_time)}',${jsArg(appt.service_name)})">
         <i class="fab fa-whatsapp"></i> Enviar lembrete no WhatsApp
       </button>
     </div>` : ''}
@@ -898,7 +898,7 @@ function renderAppointmentForm(appt, { clients, professionals, services, prefill
       </div>
 
       <div class="modal-footer modal-footer-appt">
-        ${isEdit ? `<button type="button" class="btn btn-danger btn-appt-delete" onclick="quickCancel(${appt.id}, ${appt.series_id ? `'${appt.series_id}'` : 'null'})"><i class="fa fa-trash"></i> Excluir</button>` : ''}
+        ${isEdit ? `<button type="button" class="btn btn-danger btn-appt-delete" onclick="quickCancel(${appt.id}, ${appt.series_id ? jsArg(appt.series_id) : 'null'})"><i class="fa fa-trash"></i> Excluir</button>` : ''}
         <button type="button" class="btn btn-secondary btn-cancel" onclick="closeModal()">Cancelar</button>
         <button type="submit" class="btn btn-appt-confirm"><i class="fa fa-check"></i> ${isEdit ? 'Salvar Alterações' : 'Confirmar Agendamento'}</button>
       </div>
@@ -2089,6 +2089,18 @@ async function openQuickClient() {
           <label>Telefone *</label>
           <input type="tel" id="qc-phone" required placeholder="(11) 99999-9999" />
         </div>
+        <div class="form-group">
+          <label>Senha de acesso ao app *</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="text" id="qc-password" required minlength="8" autocomplete="off" style="flex:1;min-width:0;font-family:monospace;letter-spacing:0.5px" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="gerarSenhaCliente('qc-password')" title="Gerar outra senha" style="white-space:nowrap;height:42px;border-radius:10px">
+              <i class="fa fa-dice"></i> Gerar
+            </button>
+          </div>
+          <div style="font-size:11.5px;color:var(--gray-500);margin-top:3px">
+            <i class="fab fa-whatsapp" style="color:#16a34a"></i> Já veio gerada — pode trocar. Envie pelo WhatsApp depois de criar.
+          </div>
+        </div>
         <div id="qc-error" class="alert alert-error" style="display:none"></div>
       </div>
       <div class="modal-footer">
@@ -2102,16 +2114,20 @@ async function openQuickClient() {
   window._prevModalState = { title: prevTitle, body: prevBody, cls: prevClass };
 
   attachPhoneMask('qc-phone');
+  gerarSenhaCliente('qc-password');
 
   document.getElementById('quick-client-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const errEl = document.getElementById('qc-error');
     errEl.style.display = 'none';
-    const name  = document.getElementById('qc-name').value.trim();
-    const phone = document.getElementById('qc-phone').value.trim();
+    const name     = document.getElementById('qc-name').value.trim();
+    const phone    = document.getElementById('qc-phone').value.trim();
+    const password = document.getElementById('qc-password').value.trim();
     try {
-      const client = await api.createClient({ name, phone });
+      const client = await api.createClient({ name, phone, password });
       toast(`Cliente ${client.name} criado!`, 'success');
+      // Mostra o acesso para enviar no WhatsApp antes de voltar ao agendamento
+      await showQuickClientAccess(client, password);
       // Restaura o modal de agendamento e já seleciona o cliente recém-criado no autocomplete
       restoreAppointmentModal();
       setTimeout(() => {
@@ -2130,6 +2146,36 @@ async function openQuickClient() {
       errEl.textContent = err.message;
       errEl.style.display = '';
     }
+  });
+}
+
+// Etapa pós-criação do cliente rápido: oferece enviar o acesso no WhatsApp
+// (mesma mensagem de boas-vindas do cadastro completo) e depois volta ao agendamento.
+function showQuickClientAccess(client, senha) {
+  return new Promise(async (resolve) => {
+    let link = null;
+    try {
+      const msg = await welcomeMessage(client.name, maskPhone(client.phone), senha);
+      link = buildWhatsAppUrl(client.phone, msg);
+    } catch (_) { /* sem link, só segue */ }
+    document.getElementById('modal-title').textContent = 'Cliente criada!';
+    document.getElementById('modal-body').innerHTML = `
+      <div class="modal-form-body">
+        <p style="margin-bottom:12px;color:var(--gray-600)">
+          <strong>${esc(client.name)}</strong> foi cadastrada. Dados de acesso ao app:
+        </p>
+        <div style="background:var(--gray-50, #f9fafb);border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:14px;line-height:1.8">
+          <div><i class="fa fa-mobile-screen"></i> ${esc(maskPhone(client.phone))}</div>
+          <div><i class="fa fa-key"></i> <span style="font-family:monospace;letter-spacing:0.5px">${esc(senha)}</span></div>
+        </div>
+        ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" class="btn" style="width:100%;justify-content:center;background:#25d366;color:#fff;margin-bottom:8px">
+          <i class="fab fa-whatsapp"></i> Enviar acesso no WhatsApp
+        </a>` : ''}
+        <button type="button" id="qc-continue" class="btn btn-primary" style="width:100%;justify-content:center">
+          Continuar o agendamento <i class="fa fa-arrow-right"></i>
+        </button>
+      </div>`;
+    document.getElementById('qc-continue').addEventListener('click', () => resolve());
   });
 }
 

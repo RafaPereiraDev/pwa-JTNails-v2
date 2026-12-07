@@ -14,8 +14,33 @@ const isProd = process.env.NODE_ENV === 'production';
 // Necessário para rate-limit funcionar corretamente atrás de proxy (Render/Railway/nginx)
 app.set('trust proxy', 1);
 
-// Cabeçalhos de segurança HTTP
-app.use(helmet({ contentSecurityPolicy: false }));
+// Cabeçalhos de segurança HTTP + Content-Security-Policy.
+// O painel usa <script> inline e onclick="" em muitos lugares, por isso
+// 'unsafe-inline' ainda é necessário em script-src. Mesmo assim a CSP:
+//  - impede carregar scripts de outros sites;
+//  - impede enviar dados (fetch/XHR/imagens) para servidores de fora (connect-src/img-src);
+//  - impede que o sistema seja aberto dentro de um iframe de outro site.
+// Único recurso externo: Font Awesome no cdnjs.
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc:     ["'self'"],
+      scriptSrc:      ["'self'", "'unsafe-inline'"],
+      scriptSrcAttr:  ["'unsafe-inline'"],
+      styleSrc:       ["'self'", "'unsafe-inline'", 'https://cdnjs.cloudflare.com'],
+      fontSrc:        ["'self'", 'data:', 'https://cdnjs.cloudflare.com'],
+      imgSrc:         ["'self'", 'data:', 'blob:'],
+      connectSrc:     ["'self'"],
+      workerSrc:      ["'self'"],
+      manifestSrc:    ["'self'"],
+      objectSrc:      ["'none'"],
+      baseUri:        ["'self'"],
+      formAction:     ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+  },
+}));
 
 // ── CORS ─────────────────────────────────────────────────────────────────────
 const allowedOrigins = (process.env.CORS_ORIGINS || '')

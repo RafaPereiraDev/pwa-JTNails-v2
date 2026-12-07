@@ -92,7 +92,7 @@ async function renderProfessionalsList() {
                     const isAdminProf = profRole === 'admin' || profRole === 'master';
                     // Admin comum não exclui outra admin; só o master pode. Profissional comum, qualquer admin exclui.
                     const podeExcluir = isMaster() || (isAdminLevel() && !isAdminProf);
-                    return podeExcluir ? `<button class="btn btn-danger btn-sm" onclick="deleteProfessionalConfirm(${p.id}, '${esc(p.name).replace(/'/g,'&#39;')}')">
+                    return podeExcluir ? `<button class="btn btn-danger btn-sm" onclick="deleteProfessionalConfirm(${p.id}, ${jsArg(p.name)})">
                     <i class="fa fa-trash"></i> Excluir
                   </button>` : '';
                   })()}

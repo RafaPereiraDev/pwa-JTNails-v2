@@ -847,14 +847,14 @@ async function loadUsersTable() {
                   <td>
                     <div style="display:flex;gap:6px">
                       <button class="btn btn-secondary btn-xs" onclick="openUserModal(${u.id})" title="Editar função"><i class="fa fa-user-gear"></i> Função</button>
-                      ${isMaster() ? `<button class="btn btn-secondary btn-xs" onclick="openResetPassword(${u.id}, '${esc(u.name).replace(/'/g, '&#39;')}')" title="Redefinir senha"><i class="fa fa-key"></i></button>` : ''}
+                      ${isMaster() ? `<button class="btn btn-secondary btn-xs" onclick="openResetPassword(${u.id}, ${jsArg(u.name)})" title="Redefinir senha"><i class="fa fa-key"></i></button>` : ''}
                       ${(() => {
         // Não mostra excluir para si mesmo. Admin não exclui admin/master; só master pode.
         const isSelf = currentUser && u.id === currentUser.id;
         const alvoAdmin = u.role === 'admin' || u.role === 'master';
         const podeExcluir = !isSelf && (isMaster() || !alvoAdmin);
         return podeExcluir
-          ? `<button class="btn btn-danger btn-xs" onclick="deleteUserConfirm(${u.id}, '${esc(u.name).replace(/'/g, '&#39;')}')" title="Excluir usuário"><i class="fa fa-trash"></i></button>`
+          ? `<button class="btn btn-danger btn-xs" onclick="deleteUserConfirm(${u.id}, ${jsArg(u.name)})" title="Excluir usuário"><i class="fa fa-trash"></i></button>`
           : '';
       })()}
                     </div>

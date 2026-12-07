@@ -153,20 +153,26 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
     if (dup)
       return res.status(409).json({ error: `Já existe uma cliente cadastrada com este WhatsApp (${dup.name}).` });
 
-    // Senha é opcional no cadastro. Se informada, valida a política e guarda o hash
-    // (é a senha de acesso da cliente à área pública de agendamento).
-    let passwordHash = null;
-    if (password) {
-      const pwCheck = validatePassword(String(password), [name, phone]);
-      if (!pwCheck.valid) return res.status(400).json({ error: pwCheck.error });
-      passwordHash = await bcrypt.hash(String(password), 10);
-    }
+    // Senha de acesso à área de agendamento: OBRIGATÓRIA quando o salão cadastra.
+    // Assim nenhuma cliente fica "sem senha" — o que permitiria a outra pessoa
+    // criar a conta pelo /agendar só sabendo o telefone dela.
+    if (!password)
+      return res.status(400).json({ error: 'Defina a senha de acesso da cliente (use o botão Gerar).' });
+    const pwCheck = validatePassword(String(password), [name, phone]);
+    if (!pwCheck.valid) return res.status(400).json({ error: pwCheck.error });
+    const passwordHash = await bcrypt.hash(String(password), 10);
 
     const result = await getOne(
       'INSERT INTO clients (name, phone, email, birth_date, notes, password) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
       [name.trim(), phone, email || null, birth_date || null, notes || null, passwordHash]
     );
-    res.status(201).json(await getOne('SELECT * FROM clients WHERE id = $1', [result.id]));
+    // Devolve a cliente SEM o hash da senha
+    res.status(201).json(await getOne(
+      `SELECT id, name, phone, email, birth_date, notes, reliability, active, created_at,
+              (password IS NOT NULL) AS has_password
+       FROM clients WHERE id = $1`,
+      [result.id]
+    ));
   } catch (e) {
     console.error('[clients POST]', e.message);
     res.status(500).json({ error: 'Erro interno' });

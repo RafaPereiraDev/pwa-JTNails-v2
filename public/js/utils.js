@@ -82,6 +82,15 @@ function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
+// Gera um argumento de função SEGURO para atributos inline (onclick="fn(${jsArg(x)})").
+// esc() sozinho NÃO basta ali: o navegador decodifica &#39; de volta para ' antes de
+// executar o JavaScript do atributo, e um nome como  Ana');alert(1);//  vira código.
+// JSON.stringify produz uma string JS válida (com aspas duplas e \ escapados) e o
+// esc() em seguida protege essas aspas dentro do atributo HTML.
+function jsArg(value) {
+  return esc(JSON.stringify(value === null || value === undefined ? '' : String(value)));
+}
+
 function getStatusLabel(status) {
   const map = {
     scheduled: 'Agendado',

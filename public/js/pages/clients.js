@@ -220,10 +220,10 @@ async function openClientDetail(id) {
           <i class="fa fa-edit"></i> Editar
         </button>
         ${isAdminLevel() ? `
-        <button class="btn btn-outline btn-sm" onclick="resetClientPasswordPrompt(${client.id}, '${esc(client.name).replace(/'/g,'&#39;')}')" title="Redefinir senha de acesso online">
+        <button class="btn btn-outline btn-sm" onclick="resetClientPasswordPrompt(${client.id}, ${jsArg(client.name)})" title="Redefinir senha de acesso online">
           <i class="fa fa-key"></i> Redefinir senha
         </button>` : ''}
-        <button class="btn whatsapp-btn btn-sm" onclick="sendWhatsApp('${esc(client.phone)}','${esc(client.name).replace(/'/g,'&#39;')}')">
+        <button class="btn whatsapp-btn btn-sm" onclick="sendWhatsApp(${jsArg(client.phone)},${jsArg(client.name)})">
           <i class="fab fa-whatsapp"></i> WhatsApp
         </button>
       </div>
@@ -269,17 +269,17 @@ async function openClientModal(id = null) {
         </div>
 
         <div class="form-group">
-          <label>Senha de acesso ao app <span class="text-xs text-muted">(opcional)</span></label>
+          <label>Senha de acesso ao app ${!id ? '*' : ''}</label>
           ${!id ? `
           <div class="client-pwd-group" style="display:flex;gap:8px;align-items:center;width:100%">
-            <input type="text" id="cf-password" placeholder="Definir senha..." style="flex:1;min-width:0" />
+            <input type="text" id="cf-password" required minlength="8" autocomplete="off" placeholder="Definir senha..." style="flex:1;min-width:0;font-family:monospace;letter-spacing:0.5px" />
             <button type="button" class="btn btn-secondary btn-sm btn-generate" onclick="gerarSenhaCliente()" title="Gerar senha aleatória" style="white-space:nowrap;padding:0 14px;border-radius:10px;flex-shrink:0;height:42px">
               <i class="fa fa-dice"></i> Gerar
             </button>
           </div>
           <div style="font-size:11.5px;color:var(--gray-500);margin-top:3px;display:flex;align-items:center;gap:4px">
             <i class="fab fa-whatsapp" style="color:#16a34a"></i>
-            <span>Poderá ser enviada por WhatsApp após salvar.</span>
+            <span>Já veio gerada — pode trocar. Será enviada por WhatsApp após salvar.</span>
           </div>` : `
           <div style="display:flex;align-items:center;gap:8px;padding-top:6px">
             <span class="badge ${client && client.has_password ? 'badge-active' : 'badge-inactive'}">
@@ -308,6 +308,8 @@ async function openClientModal(id = null) {
   `;
 
   attachPhoneMask('cf-phone');
+  // Cadastro novo: a senha de acesso já vem preenchida (a cliente recebe pelo WhatsApp)
+  if (!id) gerarSenhaCliente();
 
   document.getElementById('client-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -316,6 +318,11 @@ async function openClientModal(id = null) {
     const senhaEl = document.getElementById('cf-password');
     const senha = senhaEl ? senhaEl.value.trim() : '';
     // Autocorreção do 9º dígito + validação de celular completo (11 dígitos)
+    if (!id && !senha) {
+      errEl.textContent = 'Defina a senha de acesso da cliente (ou clique em Gerar).';
+      errEl.style.display = '';
+      return;
+    }
     const phoneDigits = normalizeBRPhone(document.getElementById('cf-phone').value);
     if (!isValidBRMobile(phoneDigits)) {
       errEl.textContent = PHONE_INVALID_MSG;
@@ -354,16 +361,25 @@ async function openClientModal(id = null) {
   });
 }
 
-// Gera uma senha aleatória forte (evita caracteres ambíguos) no campo de cadastro
-function gerarSenhaCliente() {
+// Gera uma senha aleatória forte (sem caracteres ambíguos como 0/O, 1/l/I).
+// Repete se, por acaso, sair algo que a política recusaria (ex.: "asdf" no meio).
+function gerarSenhaAleatoria() {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  let pwd = '';
-  const arr = (window.crypto && window.crypto.getRandomValues)
-    ? window.crypto.getRandomValues(new Uint32Array(10))
-    : Array.from({ length: 10 }, () => Math.floor(Math.random() * 1e9));
-  for (let i = 0; i < 10; i++) pwd += chars[arr[i] % chars.length];
-  const el = document.getElementById('cf-password');
-  if (el) el.value = pwd;
+  for (let tentativa = 0; tentativa < 20; tentativa++) {
+    const arr = (window.crypto && window.crypto.getRandomValues)
+      ? window.crypto.getRandomValues(new Uint32Array(10))
+      : Array.from({ length: 10 }, () => Math.floor(Math.random() * 1e9));
+    let pwd = '';
+    for (let i = 0; i < 10; i++) pwd += chars[arr[i] % chars.length];
+    if (!window.PasswordPolicy || window.PasswordPolicy.validatePassword(pwd).valid) return pwd;
+  }
+  return 'Jt' + Date.now().toString(36) + 'x9';
+}
+
+// Preenche o campo de senha do cadastro (padrão: formulário completo de cliente)
+function gerarSenhaCliente(targetId = 'cf-password') {
+  const el = document.getElementById(targetId);
+  if (el) el.value = gerarSenhaAleatoria();
 }
 
 function toggleClientAppCard() {
