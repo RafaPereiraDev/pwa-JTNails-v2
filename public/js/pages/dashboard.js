@@ -24,18 +24,18 @@ async function loadDashboard() {
       </div>
 
       <div class="quick-actions mb-6">
-        <button class="quick-btn" onclick="openNewAppointment()">
-          <i class="fa fa-calendar-plus"></i> Novo Agendamento
+        <button class="quick-btn qa-rose" onclick="openNewAppointment()">
+          <span class="qa-ico"><i class="fa fa-calendar-plus"></i></span> Novo Agendamento
         </button>
-        <button class="quick-btn" onclick="openNewClientModal()">
-          <i class="fa fa-user-plus"></i> Novo Cliente
+        <button class="quick-btn qa-lilac" onclick="openNewClientModal()">
+          <span class="qa-ico"><i class="fa fa-user-plus"></i></span> Novo Cliente
         </button>
         ${currentUser.role !== 'professional' ? `
-        <button class="quick-btn" onclick="navigateTo('services')">
-          <i class="fa fa-paintbrush"></i> Ver Serviços
+        <button class="quick-btn qa-gold" onclick="navigateTo('services')">
+          <span class="qa-ico"><i class="fa fa-paintbrush"></i></span> Ver Serviços
         </button>` : ''}
-        <button class="quick-btn" onclick="navigateTo('agenda')">
-          <i class="fa fa-calendar"></i> Ver Agenda
+        <button class="quick-btn qa-teal" onclick="navigateTo('agenda')">
+          <span class="qa-ico"><i class="fa fa-calendar"></i></span> Ver Agenda
         </button>
       </div>
 

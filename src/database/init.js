@@ -191,6 +191,9 @@ async function initDatabase() {
     -- Fica separado da duração dos serviços para não se perder quando o
     -- agendamento é salvo de novo (o end_time é recalculado a partir dos serviços).
     ALTER TABLE appointments ADD COLUMN IF NOT EXISTS extra_minutes INTEGER DEFAULT 0;
+
+    -- LGPD: quando a cliente aceitou o Aviso de Privacidade (cadastro pelo /agendar)
+    ALTER TABLE clients ADD COLUMN IF NOT EXISTS privacy_accepted_at TIMESTAMPTZ;
     UPDATE appointments SET extra_minutes = 0 WHERE extra_minutes IS NULL;
   `);
 
@@ -209,7 +212,7 @@ async function initDatabase() {
     INSERT INTO settings (key, value)
     VALUES ('welcome_message', $1)
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
-  `, ['Seja bem-vinda ao *JT Nails*, *{nome}*! \uD83D\uDC85\u2728\n\nSeu cadastro foi realizado com sucesso. Aqui est\u00e3o seus dados de acesso:\n\n\uD83D\uDCF1 *Telefone:* {telefone}\n\uD83D\uDD11 *Nova Senha:* {senha}\n\nAguardamos voc\u00ea!']);
+  `, ['Seja bem-vinda ao *JT Nails*, *{nome}*! \uD83D\uDC85\u2728\n\nSeu cadastro foi realizado com sucesso. Aqui est\u00e3o seus dados de acesso:\n\n\uD83D\uDCF1 *Telefone:* {telefone}\n\uD83D\uDD11 *Nova Senha:* {senha}\n\n\uD83D\uDD12 *Aviso de Privacidade:* {privacidade}\n\nAguardamos voc\u00ea!']);
 
   await query(`
     INSERT INTO settings (key, value)

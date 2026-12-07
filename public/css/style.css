@@ -3698,6 +3698,27 @@ div[onclick*="openEditAppointment"].appt-block {
   fill: currentColor;
 }
 
+/* Ícones coloridos nas ações rápidas do Dashboard (cada ação com sua cor) */
+.quick-btn { --qa-fg: var(--color-primary, var(--primary)); --qa-bg: rgba(78, 103, 84, 0.12); }
+.quick-btn.qa-rose  { --qa-fg: #C2417A; --qa-bg: #FBE7F0; }
+.quick-btn.qa-lilac { --qa-fg: #7C5BC7; --qa-bg: #EFE9FB; }
+.quick-btn.qa-gold  { --qa-fg: #B7791F; --qa-bg: #FCF1DC; }
+.quick-btn.qa-teal  { --qa-fg: #2E7D73; --qa-bg: #E0F1EE; }
+.quick-btn .qa-ico {
+  width: 34px; height: 34px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 10px; background: var(--qa-bg);
+}
+.quick-btn .qa-ico i { font-size: 16px; color: var(--qa-fg); }
+.quick-btn:hover { border-color: var(--qa-fg); color: var(--qa-fg); }
+.quick-btn:hover .qa-ico i { color: var(--qa-fg); }
+
+/* Celular: as 4 ações em grade 2x2, alinhadas */
+@media (max-width: 600px) {
+  .quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .quick-btn { padding: 12px; font-size: 13.5px; line-height: 1.25; text-align: left; }
+}
+
 /* ===== FINANCIAL ===== */
 .financial-summary {
   display: grid;

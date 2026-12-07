@@ -403,6 +403,7 @@ document.getElementById('phone-form').addEventListener('submit', async (e) => {
       document.getElementById('reg-name').value = info.name || '';
       document.getElementById('reg-birth').value = info.birth_date || '';
       document.getElementById('reg-password').value = '';
+      document.getElementById('reg-consent').checked = false;
       document.getElementById('register-help').textContent = info.exists
         ? 'Encontramos seu cadastro! Crie uma senha para proteger seus agendamentos.'
         : 'Crie sua conta para agendar e gerenciar seus horários com segurança.';
@@ -453,11 +454,16 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     err.textContent = 'A senha deve ter pelo menos 8 caracteres.'; err.hidden = false; return;
   }
 
+  if (!document.getElementById('reg-consent').checked) {
+    err.textContent = 'Para criar sua conta, marque que leu e concorda com o Aviso de Privacidade.';
+    err.hidden = false; return;
+  }
+
   const btn = document.getElementById('register-btn');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Criando...';
   try {
     const res = await apiPost('/client/register', {
-      name, birth_date: birth, phone: state.client.phone, password
+      name, birth_date: birth, phone: state.client.phone, password, privacy_consent: true
     });
     setClientSession(res.token, res.client);
     state.client.name = res.client.name;

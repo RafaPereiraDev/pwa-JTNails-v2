@@ -389,6 +389,7 @@ function toggleClientAppCard() {
 
 // URL oficial de acesso da cliente ao app.
 const JTNAILS_APP_URL = 'https://jtnails.com.br/agendar';
+const JTNAILS_PRIVACY_URL = 'https://jtnails.com.br/privacidade';
 
 // Codificacao ESTRITA: encodeURIComponent deixa ! * ' ( ) crus, e o WhatsApp
 // reinterpreta esses caracteres na query e corrompe os emojis que vem depois.
@@ -410,6 +411,7 @@ function fillTemplate(tpl, { name, phone, senha }) {
   return String(tpl)
     .replace(/\{nome\}/g, name)
     .replace(/\{url\}/g, JTNAILS_APP_URL)
+    .replace(/\{privacidade\}/g, JTNAILS_PRIVACY_URL)
     .replace(/\{telefone\}/g, phone)
     .replace(/\{senha\}/g, senha);
 }
@@ -421,7 +423,8 @@ const WELCOME_FALLBACK =
   'Seja bem-vinda ao *JT Nails*, *{nome}*! \uD83D\uDC85\u2728\n\n' +
   'Seu cadastro foi realizado com sucesso. Aqui est\u00e3o seus dados de acesso:\n\n' +
   '\uD83D\uDCF1 *Telefone:* {telefone}\n\uD83D\uDD11 *Senha:* {senha}\n\n' +
-  'Para fazer seus agendamentos, acesse:\n\uD83D\uDC49 {url}\n\nAguardamos voc\u00ea!';
+  'Para fazer seus agendamentos, acesse:\n\uD83D\uDC49 {url}\n\n' +
+  '\uD83D\uDD12 *Aviso de Privacidade:* {privacidade}\n\nAguardamos voc\u00ea!';
 const RESET_FALLBACK =
   'Ol\u00e1, *{nome}*! \uD83D\uDC85\n\nSua senha do *JT Nails* foi redefinida com sucesso!\n\n' +
   '\uD83D\uDCF1 *Telefone:* {telefone}\n\uD83D\uDD11 *Nova Senha:* {senha}\n\n' +

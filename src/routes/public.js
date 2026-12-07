@@ -483,6 +483,9 @@ router.post('/cancel-appointment', async (req, res) => {
 router.post('/client/register', async (req, res) => {
   try {
     let { name, birth_date, phone, password } = req.body;
+    const consent = req.body.privacy_consent === true || req.body.privacy_consent === 'true';
+    if (!consent)
+      return res.status(400).json({ error: 'Para criar sua conta, marque que leu e concorda com o Aviso de Privacidade.' });
     name = String(name || '').trim();
     const phoneDigits = normalizeBRPhone(phone);
     password = String(password || '');
@@ -514,13 +517,13 @@ router.post('/client/register', async (req, res) => {
 
       await query(
         `UPDATE clients SET password = $1, name = $2,
-           birth_date = COALESCE($3, birth_date) WHERE id = $4`,
+           birth_date = COALESCE($3, birth_date), privacy_accepted_at = NOW() WHERE id = $4`,
         [hash, name, birth_date || null, existing.id]
       );
       clientRow = { id: existing.id, name, phone: phoneDigits };
     } else {
       const r = await getOne(
-        `INSERT INTO clients (name, phone, birth_date, password) VALUES ($1,$2,$3,$4) RETURNING id`,
+        `INSERT INTO clients (name, phone, birth_date, password, privacy_accepted_at) VALUES ($1,$2,$3,$4,NOW()) RETURNING id`,
         [name, phoneDigits, birth_date || null, hash]
       );
       clientRow = { id: r.id, name, phone: phoneDigits };

@@ -133,6 +133,9 @@ app.get(['/admin-dev', '/admin-dev/'], (req, res) => {
 app.get(['/agendar', '/agendar/'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'agendar.html'));
 });
+app.get(['/privacidade', '/privacidade/'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'privacidade.html'));
+});
 app.get(['/cancelar-agendamento', '/cancelar-agendamento/'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'cancelar-agendamento.html'));
 });
