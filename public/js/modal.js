@@ -84,15 +84,15 @@ function renderAppointmentDetail(appt) {
     <div style="border-top:1px solid #e5e7eb;padding-top:14px;margin-bottom:14px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
         <span style="font-size:12px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px">
-          <i class="fa fa-clock"></i> Tempo extra
+          <i class="fa fa-clock"></i> Tempo extra <span style="text-transform:none;letter-spacing:0">(minutos)</span>
         </span>
         ${extraMin > 0 ? `<span style="font-size:12px;font-weight:600;color:#f59e0b">já tem +${extraMin} min</span>` : ''}
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <div style="display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));gap:6px">
         ${[5, 10, 15, 30].map(m => `
-          <button type="button" class="btn btn-outline btn-sm" style="flex:1;min-width:56px" onclick="addExtraTime(${appt.id}, ${m})">+${m} min</button>
+          <button type="button" class="btn btn-outline btn-sm" style="padding:8px 0;justify-content:center;white-space:nowrap;min-width:0" onclick="addExtraTime(${appt.id}, ${m})" title="Adicionar ${m} minutos">+${m}</button>
         `).join('')}
-        <button type="button" class="btn btn-outline btn-sm" style="flex:1;min-width:56px" onclick="openExtraTimeCustom(${appt.id})">Outro</button>
+        <button type="button" class="btn btn-outline btn-sm" style="padding:8px 0;justify-content:center;white-space:nowrap;min-width:0" onclick="openExtraTimeCustom(${appt.id})">Outro</button>
       </div>
       ${extraMin > 0 ? `
       <button type="button" class="btn btn-secondary btn-sm" style="width:100%;margin-top:8px" onclick="addExtraTime(${appt.id}, ${-extraMin})">
