@@ -47,3 +47,5 @@ temp/
 backup*.json
 backup*.sql
 backup.js
+
+Claude outputs/
