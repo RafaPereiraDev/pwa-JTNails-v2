@@ -234,12 +234,48 @@ async function initWithRetry(attempts = 5, delayMs = 3000) {
   }
 }
 
+// Verifica o uso do banco uma vez por dia. Acima de 80% do volume, manda uma
+// notificação para o celular dos administradores mestre (no máximo 1 por dia,
+// mesmo que o servidor reinicie) e registra no log do Railway.
+async function checkDbUsageAlert() {
+  try {
+    const { getDbUsage, LEVEL_ALERT } = require('./src/utils/dbUsage');
+    const { notifyUser } = require('./src/push');
+    const { total } = await getDbUsage();
+    console.log(`[banco] Uso: ${total.mb} MB de ${total.limit_mb} MB (${total.percent}%)`);
+    if (total.percent < LEVEL_ALERT) return;
+
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const last = await dbQuery(`SELECT value FROM settings WHERE key = 'db_alert_last_sent'`);
+    if (last.rows[0] && last.rows[0].value === today) return;
+
+    const masters = await dbQuery(`SELECT id FROM users WHERE role = 'master' AND active = TRUE`);
+    for (const u of masters.rows) {
+      await notifyUser(u.id, {
+        title: '⚠️ Banco de dados quase cheio',
+        body: `Uso: ${total.percent}% (${total.mb} MB de ${total.limit_mb} MB). Veja o painel /admin-dev.`,
+        url: '/admin-dev',
+      }, { ignorePrefs: true });
+    }
+    await dbQuery(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('db_alert_last_sent', $1, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [today]
+    );
+    console.warn(`[banco] ALERTA enviado: ${total.percent}% do volume em uso.`);
+  } catch (e) {
+    console.error('[banco] Falha ao verificar uso:', e.message);
+  }
+}
+
 (async () => {
   try {
     logDbTarget();
     await initWithRetry();
     await cleanOldHistory();
     setInterval(cleanOldHistory, 24 * 60 * 60 * 1000);
+    await checkDbUsageAlert();
+    setInterval(checkDbUsageAlert, 24 * 60 * 60 * 1000);
 
     app.listen(PORT, '0.0.0.0', () => {
       console.log('\n================================================');

@@ -23,7 +23,7 @@ if (PUBLIC_KEY && PRIVATE_KEY) {
  * @param {number} userId
  * @param {{title:string, body:string, url?:string}} payload
  */
-async function notifyUser(userId, payload) {
+async function notifyUser(userId, payload, opts = {}) {
   if (!enabled || !userId) return;
 
   try {
@@ -31,7 +31,9 @@ async function notifyUser(userId, payload) {
       'SELECT notify_new_appointment, notify_vibrate FROM users WHERE id = $1',
       [userId]
     );
-    if (!user || user.notify_new_appointment === false) return;
+    if (!user) return;
+    // Avisos do sistema (ex.: banco quase cheio) chegam mesmo com a preferência desligada
+    if (!opts.ignorePrefs && user.notify_new_appointment === false) return;
 
     const subs = await getAll(
       'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1',

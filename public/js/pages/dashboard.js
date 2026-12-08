@@ -5,11 +5,13 @@ async function loadDashboard() {
   try {
     // Carrega dashboard, aniversários e mensagem de aniversário em paralelo
     const podeVerAniversarios = (currentUser.role !== 'professional' || currentUser.professional_id);
-    const [data, birthdays, bMsgResp, plansEnding] = await Promise.all([
+    const [data, birthdays, bMsgResp, plansEnding, dbUsage] = await Promise.all([
       api.getDashboard(),
       podeVerAniversarios ? api.getClientBirthdays().catch(() => [])          : Promise.resolve([]),
       podeVerAniversarios ? api.getBirthdayMessage().catch(() => ({}))        : Promise.resolve({}),
       api.getPlansEnding().catch(() => []),
+      // Só o administrador mestre vê o aviso de uso do banco
+      currentUser.role === 'master' ? api.getDbUsage().catch(() => null) : Promise.resolve(null),
     ]);
     const { today, month, next_appointments, professionals } = data;
     const birthdayMsgTemplate = bMsgResp.message ||
@@ -22,6 +24,17 @@ async function loadDashboard() {
           <p class="text-muted text-sm">${longDate(today.date)}</p>
         </div>
       </div>
+
+      ${dbUsage && dbUsage.level && dbUsage.level !== 'ok' ? `
+      <a href="/admin-dev" class="alert" style="display:flex;align-items:center;gap:12px;text-decoration:none;margin-bottom:16px;border-radius:12px;padding:14px 16px;
+         background:${dbUsage.level === 'crit' ? '#FEE2E2' : '#FEF3C7'};color:${dbUsage.level === 'crit' ? '#991B1B' : '#92400E'};border:1px solid ${dbUsage.level === 'crit' ? '#FCA5A5' : '#FCD34D'}">
+        <i class="fa fa-database" style="font-size:20px"></i>
+        <span style="flex:1;font-size:14px;line-height:1.4">
+          <strong>Banco de dados ${dbUsage.level === 'crit' ? 'quase cheio' : 'ficando cheio'}: ${dbUsage.percent}%</strong><br>
+          ${dbUsage.mb} MB de ${dbUsage.limit_mb} MB usados. Toque para ver o painel.
+        </span>
+        <i class="fa fa-chevron-right"></i>
+      </a>` : ''}
 
       <div class="quick-actions mb-6">
         <button class="quick-btn qa-rose" onclick="openNewAppointment()">

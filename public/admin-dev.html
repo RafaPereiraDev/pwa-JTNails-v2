@@ -118,7 +118,7 @@
   <button class="refresh" id="refresh-btn" title="Atualizar"><i class="fa-solid fa-rotate-right"></i></button>
 
   <script>
-  const fmtMB = v => (v >= 1 ? v.toFixed(1) + ' MB' : (v * 1024).toFixed(0) + ' KB');
+  const fmtMB = v => (v >= 1 ? v.toFixed(1) + ' MB' : (v * 1000).toFixed(0) + ' KB');
   const tableSize = t => t.mb >= 1 ? t.mb.toFixed(2) + ' MB' : t.kb.toFixed(1) + ' KB';
   const ICONS = {
     appointments:'fa-calendar-check', clients:'fa-user-group', annual_plans:'fa-star',
@@ -128,7 +128,13 @@
   };
 
   // Gauge em meia-lua (arco de 180°). value = 0..100
-  function gaugeSVG(pct){
+  const LEVEL_COLORS = {
+    ok:   ['#00A3FF', '#00E5FF', 'rgba(0,229,255,.6)'],
+    warn: ['#F59E0B', '#FCD34D', 'rgba(252,211,77,.6)'],
+    crit: ['#EF4444', '#F87171', 'rgba(248,113,113,.7)'],
+  };
+  function gaugeSVG(pct, level){
+    const [c1, c2, glow] = LEVEL_COLORS[level] || LEVEL_COLORS.ok;
     const p = Math.max(0, Math.min(100, pct));
     const R = 90, CX = 110, CY = 110;
     const toXY = (deg) => {
@@ -145,25 +151,15 @@
       <svg viewBox="0 0 220 130">
         <defs>
           <linearGradient id="gg" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#00A3FF"/><stop offset="100%" stop-color="#00E5FF"/>
+            <stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/>
           </linearGradient>
         </defs>
         <path d="${bg}" fill="none" stroke="#0a0e15" stroke-width="16" stroke-linecap="round"/>
         <path d="${fg}" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round"
-              style="filter:drop-shadow(0 0 6px rgba(0,229,255,.6))"/>
+              style="filter:drop-shadow(0 0 6px ${glow})"/>
       </svg>`;
   }
 
-  // Mini gráfico de oscilação (sparkline) para o ping
-  function sparkSVG(){
-    const pts = Array.from({length:20}, (_,i) => {
-      const y = 22 + Math.sin(i*0.9)*10 + (Math.random()*6-3);
-      return `${i*(200/19)},${y.toFixed(1)}`;
-    }).join(' ');
-    return `<svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none">
-      <polyline points="${pts}" fill="none" stroke="#00E5FF" stroke-width="2"
-        style="filter:drop-shadow(0 0 4px rgba(0,229,255,.7))"/></svg>`;
-  }
 
   function render(m){
     document.getElementById('status-tag').hidden = false;
@@ -177,15 +173,27 @@
         <div class="tbl-bar"><span style="width:${Math.max(2, tb.percent)}%"></span></div>
       </div>`).join('');
 
+    const lvl = t.level || 'ok';
+    const alertHtml = lvl === 'ok' ? '' : `
+      <div class="card fade" style="border-color:${lvl === 'crit' ? '#EF4444' : '#F59E0B'};color:${lvl === 'crit' ? '#FCA5A5' : '#FCD34D'};display:flex;gap:12px;align-items:flex-start">
+        <i class="fa-solid fa-triangle-exclamation" style="font-size:20px;margin-top:2px"></i>
+        <div style="font-size:14px;line-height:1.5">
+          <strong>${lvl === 'crit' ? 'Banco quase cheio' : 'Banco ficando cheio'} (${t.percent}%).</strong><br>
+          Aumente o volume no Railway (serviço Postgres → Volume → Live Resize) e depois atualize a variável
+          <code>DB_PLAN_LIMIT_MB</code> com o novo tamanho.
+        </div>
+      </div>`;
+
     document.getElementById('content').innerHTML = `
+      ${alertHtml}
       <div class="card fade gauge-wrap">
         <div class="card-title" style="align-self:flex-start"><i class="fa-solid fa-gauge-high"></i> Uso do Banco</div>
         <div class="gauge">
-          ${gaugeSVG(t.percent)}
+          ${gaugeSVG(t.percent, lvl)}
           <div class="gauge-center">
-            <div class="gauge-pct">${t.percent}%</div>
+            <div class="gauge-pct" ${lvl !== 'ok' ? `style="background:linear-gradient(90deg,${LEVEL_COLORS[lvl][1]},${LEVEL_COLORS[lvl][0]});-webkit-background-clip:text;background-clip:text"` : ''}>${t.percent}%</div>
             <div class="gauge-sub">${fmtMB(t.mb)} / ${t.limit_mb} MB</div>
-            <div class="gauge-cap">Limite do plano</div>
+            <div class="gauge-cap">Tamanho do volume (Railway)</div>
           </div>
         </div>
       </div>
@@ -194,7 +202,7 @@
         <div class="metric">
           <div class="lbl"><i class="fa-solid fa-hard-drive"></i> Total de Dados</div>
           <div class="val">${t.mb.toFixed(1)}<small> MB</small></div>
-          <div class="bar"><span style="width:${Math.max(2, t.percent)}%"></span></div>
+          <div class="bar"><span style="width:${Math.max(2, Math.min(100, t.percent))}%;${lvl !== 'ok' ? `background:${(LEVEL_COLORS[lvl])[0]}` : ''}"></span></div>
         </div>
         <div class="metric">
           <div class="lbl"><i class="fa-solid fa-table-list"></i> Tabelas</div>
@@ -215,9 +223,8 @@
         <div class="ping-row">
           <div>
             <div class="ping-val">${m.ping_ms}<small> ms</small></div>
-            <div class="ping-online"><span class="dot"></span> Server Ping · Online</div>
+            <div class="ping-online"><span class="dot"></span> Tempo de resposta do banco · Online</div>
           </div>
-          ${sparkSVG()}
         </div>
       </div>
 

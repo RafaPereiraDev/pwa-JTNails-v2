@@ -254,6 +254,26 @@ img { max-width: 100%; display: block; }
   background: var(--white);
 }
 .pub-field textarea { min-height: 80px; resize: vertical; }
+/* Itens da grade podem encolher (sem isso, o campo de data do iPhone
+   impõe a própria largura mínima e "vaza" para fora da tela) */
+.pub-field > * { min-width: 0; }
+/* Campo de data no iPhone (Safari): tira o visual nativo que ignora o width,
+   deixa do mesmo tamanho dos outros campos e alinha o texto à esquerda */
+.pub-field input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: left;
+  line-height: 1.2;
+}
+.pub-field input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
 /* Campo de senha com botão de mostrar/ocultar */
 .pub-pass-wrap { position: relative; }
 .pub-pass-wrap input { padding-right: 46px; }

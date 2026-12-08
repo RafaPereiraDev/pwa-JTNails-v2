@@ -99,6 +99,7 @@ const api = {
     return api.get('/appointments/pending-confirmation' + (q ? '?' + q : ''));
   },
   getPlansEnding: () => api.get('/appointments/plans-ending'),
+  getDbUsage: () => api.get('/dev/db-usage'),
   bulkConfirmAppointments: (updates) => api.post('/appointments/bulk-confirm', updates),
 
   // Transactions
